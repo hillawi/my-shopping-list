@@ -19,6 +19,7 @@ class FakeShoppingItemsApi : ShoppingItemsApi {
     var setPurchasedError: Throwable? = null
     var setImportantError: Throwable? = null
     var setArchivedError: Throwable? = null
+    var deleteItemError: Throwable? = null
 
     var deleteCallCount = 0
         private set
@@ -76,6 +77,7 @@ class FakeShoppingItemsApi : ShoppingItemsApi {
 
     override suspend fun deleteItem(id: Long) {
         deleteCallCount++
+        deleteItemError?.let { throw it }
         for ((householdId, flow) in itemsByHousehold) {
             if (flow.value.any { it.id == id }) {
                 itemsByHousehold[householdId]!!.value = flow.value.filterNot { it.id == id }
