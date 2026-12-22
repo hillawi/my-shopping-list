@@ -104,8 +104,7 @@ class ShoppingListViewModel @JvmOverloads constructor(
             } catch (e: Exception) {
                 // Previously this upsert essentially never failed; the household_item_cap_trigger
                 // (see supabase/migrations) now gives it a real, expected failure mode once a
-                // household hits its distinct-item limit — this must not crash the app, per
-                // CLAUDE.md's note on error handling in mutations.
+                // household hits its distinct-item limit — this must not crash the app.
                 Log.w("ShoppingListViewModel", "Failed to add or update item '$name'", e)
             }
         }
