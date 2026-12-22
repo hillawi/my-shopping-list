@@ -104,8 +104,7 @@ class ShoppingListViewModel @JvmOverloads constructor(
             } catch (e: Exception) {
                 // Previously this upsert essentially never failed; the household_item_cap_trigger
                 // (see supabase/migrations) now gives it a real, expected failure mode once a
-                // household hits its distinct-item limit — this must not crash the app per
-                // CLAUDE.md's known-gaps note on this exact function.
+                // household hits its distinct-item limit — this must not crash the app.
                 Log.w("ShoppingListViewModel", "Failed to add or update item '$name'", e)
             }
         }
@@ -199,7 +198,13 @@ class ShoppingListViewModel @JvmOverloads constructor(
     fun removeItem(item: ShoppingItem) {
         val id = item.id ?: return
         viewModelScope.launch {
-            api.deleteItem(id)
+            try {
+                api.deleteItem(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("ShoppingListViewModel", "Failed to remove item $id", e)
+            }
         }
     }
 

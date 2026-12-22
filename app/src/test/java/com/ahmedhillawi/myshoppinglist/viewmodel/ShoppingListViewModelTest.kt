@@ -290,6 +290,21 @@ class ShoppingListViewModelTest {
     }
 
     @Test
+    fun `removeItem does not crash and keeps the item when the api throws`() = runTest {
+        warmUp()
+        viewModel.start(HOUSEHOLD_ID)
+        api.seed(HOUSEHOLD_ID, listOf(item(id = 1, name = "eggs")))
+        dispatcher.scheduler.advanceUntilIdle()
+        api.deleteItemError = RuntimeException("boom")
+
+        viewModel.removeItem(viewModel.activeItems.value.values.flatten().single())
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(1, api.deleteCallCount)
+        assertEquals(listOf("eggs"), viewModel.activeItems.value.values.flatten().map { it.name })
+    }
+
+    @Test
     fun `removeItem does nothing for an item with no id yet`() = runTest {
         warmUp()
         viewModel.start(HOUSEHOLD_ID)
