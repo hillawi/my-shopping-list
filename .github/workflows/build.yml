@@ -30,5 +30,10 @@ jobs:
         # integration/LocalSupabase.kt) rather than failing, so this stays green.
         run: ./gradlew testDebugUnitTest --stacktrace
 
+      - name: Run lint
+        # Catches calls to Android APIs newer than minSdk, which compile fine but crash on
+        # older devices. Only errors fail the build, not warnings.
+        run: ./gradlew lintDebug --stacktrace
+
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace
