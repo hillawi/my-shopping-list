@@ -290,18 +290,50 @@ class ShoppingListViewModelTest {
     }
 
     @Test
-    fun `removeItem does not crash and keeps the item when the api throws`() = runTest {
+    fun `removeItem removes the item right away without waiting for a realtime event`() = runTest {
+        warmUp()
+        viewModel.start(HOUSEHOLD_ID)
+        api.seed(HOUSEHOLD_ID, listOf(item(id = 1, name = "eggs"), item(id = 2, name = "bread")))
+        dispatcher.scheduler.advanceUntilIdle()
+        api.pushDeletes = false
+
+        viewModel.removeItem(viewModel.activeItems.value.values.flatten().first { it.id == 1L })
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(listOf("bread"), viewModel.activeItems.value.values.flatten().map { it.name })
+    }
+
+    @Test
+    fun `removeItem puts the item back in its original position when the api throws`() = runTest {
+        warmUp()
+        viewModel.start(HOUSEHOLD_ID)
+        api.seed(HOUSEHOLD_ID, listOf(item(id = 1, name = "eggs"), item(id = 2, name = "bread"), item(id = 3, name = "tea")))
+        dispatcher.scheduler.advanceUntilIdle()
+        api.deleteItemError = RuntimeException("boom")
+
+        viewModel.removeItem(viewModel.activeItems.value.values.flatten().first { it.id == 2L })
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(1, api.deleteCallCount)
+        assertEquals(listOf("eggs", "bread", "tea"), viewModel.activeItems.value.values.flatten().map { it.name })
+    }
+
+    @Test
+    fun `removeItem does not put the item back into another household's list`() = runTest {
         warmUp()
         viewModel.start(HOUSEHOLD_ID)
         api.seed(HOUSEHOLD_ID, listOf(item(id = 1, name = "eggs")))
         dispatcher.scheduler.advanceUntilIdle()
         api.deleteItemError = RuntimeException("boom")
 
+        // Switch households while the delete is still in flight.
         viewModel.removeItem(viewModel.activeItems.value.values.flatten().single())
+        viewModel.reset()
+        viewModel.start("household-2")
         dispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(1, api.deleteCallCount)
-        assertEquals(listOf("eggs"), viewModel.activeItems.value.values.flatten().map { it.name })
+        assertTrue(viewModel.activeItems.value.isEmpty())
     }
 
     @Test
