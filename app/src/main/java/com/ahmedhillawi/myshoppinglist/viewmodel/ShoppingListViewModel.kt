@@ -197,6 +197,9 @@ class ShoppingListViewModel @JvmOverloads constructor(
 
     fun removeItem(item: ShoppingItem) {
         val id = item.id ?: return
+        val removedFrom = householdId
+        val index = _allItems.value.indexOfFirst { it.id == id }
+        _allItems.update { list -> list.filterNot { it.id == id } }
         viewModelScope.launch {
             try {
                 api.deleteItem(id)
@@ -204,6 +207,13 @@ class ShoppingListViewModel @JvmOverloads constructor(
                 throw e
             } catch (e: Exception) {
                 Log.w("ShoppingListViewModel", "Failed to remove item $id", e)
+                // The household may have changed while the call was in flight (see reset()), and a
+                // realtime push may already have brought the item back.
+                if (index < 0 || householdId != removedFrom) return@launch
+                _allItems.update { list ->
+                    if (list.any { it.id == id }) list
+                    else list.toMutableList().apply { add(index.coerceAtMost(size), item) }
+                }
             }
         }
     }
