@@ -12,9 +12,8 @@ import kotlinx.coroutines.flow.Flow
 
 // Everything ShoppingListViewModel needs from the backend, as a seam: the real implementation
 // below wraps the actual Supabase calls, and tests use a hand-written in-memory fake instead of a
-// mocking library. See CLAUDE.md's Testing section for why this exists and what it deliberately
-// does NOT cover (RLS/data-shape behavior -- see the integration tests under src/test's
-// `integration` package for that instead).
+// mocking library. The fake deliberately does NOT cover RLS/data-shape behavior -- see the
+// integration tests under src/test's `integration` package for that instead.
 interface ShoppingItemsApi {
     fun observeItems(householdId: String): Flow<List<ShoppingItem>>
     suspend fun addOrUpdateItem(item: ShoppingItem)

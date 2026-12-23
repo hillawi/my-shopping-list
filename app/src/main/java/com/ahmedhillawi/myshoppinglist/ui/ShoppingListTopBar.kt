@@ -32,9 +32,8 @@ import com.ahmedhillawi.myshoppinglist.R
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 
-// Extracted out of ShoppingListScreen to keep that composable's own cognitive complexity down
-// (see CLAUDE.md's Testing/architecture notes on why this file exists). Owns its own
-// menuExpanded state -- nothing else in ShoppingListScreen needs to read it.
+// Extracted out of ShoppingListScreen to keep that composable's own cognitive complexity down.
+// Owns its own menuExpanded state -- nothing else in ShoppingListScreen needs to read it.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShoppingListTopBar(

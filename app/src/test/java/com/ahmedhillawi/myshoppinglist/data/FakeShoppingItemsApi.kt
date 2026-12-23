@@ -19,6 +19,10 @@ class FakeShoppingItemsApi : ShoppingItemsApi {
     var setPurchasedError: Throwable? = null
     var setImportantError: Throwable? = null
     var setArchivedError: Throwable? = null
+    var deleteItemError: Throwable? = null
+
+    // Set to false to simulate a delete that succeeds without its realtime event ever arriving.
+    var pushDeletes = true
 
     var deleteCallCount = 0
         private set
@@ -76,6 +80,8 @@ class FakeShoppingItemsApi : ShoppingItemsApi {
 
     override suspend fun deleteItem(id: Long) {
         deleteCallCount++
+        deleteItemError?.let { throw it }
+        if (!pushDeletes) return
         for ((householdId, flow) in itemsByHousehold) {
             if (flow.value.any { it.id == id }) {
                 itemsByHousehold[householdId]!!.value = flow.value.filterNot { it.id == id }

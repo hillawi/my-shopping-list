@@ -55,7 +55,7 @@ import java.time.format.DateTimeFormatter
 // major section (top bar, add-item form, the items list, each dialog) now owns its own file, and
 // the top-bar actions/delete-account flow below are extracted into plain functions for the same
 // reason -- this function's job is just to hold state and connect callbacks, not contain branching
-// logic itself. See CLAUDE.md's Testing section for why this seam pattern exists elsewhere too.
+// logic itself.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShoppingListScreen(viewModel: ShoppingListViewModel, household: Household, householdViewModel: HouseholdViewModel) {

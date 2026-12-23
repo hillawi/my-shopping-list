@@ -127,7 +127,7 @@ private fun resolveAuthErrorMessage(context: Context, e: Exception): String {
 // lambdas) to keep the composable's own cognitive complexity down -- Compose lambdas nested
 // inside a composable count against that same function. Takes the raw MutableState so it can
 // write isLoading/message/showValidationError without needing a ViewModel (LoginScreen
-// deliberately doesn't have one -- see CLAUDE.md's coroutine-scope-split note).
+// deliberately doesn't have one).
 private fun handleSignInClick(
     email: String,
     password: String,
