@@ -10,13 +10,20 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -118,6 +125,40 @@ class ShoppingItemsApiIntegrationTest {
 
         val remaining = itemsApi.observeItems(householdId).first()
         assertTrue(remaining.none { it.id == id })
+    }
+
+    // Unlike the tests above, which each open a fresh subscription (and so re-read the table), this
+    // keeps ONE open across the delete, like the app does. Realtime matches a delete against the
+    // household_id filter using only the old row's replica identity, so without `replica identity
+    // full` the event is silently dropped and the item lingers on every household member's screen.
+    // Runs on a real dispatcher because runTest's virtual time would skip the timeouts.
+    @Test
+    fun `observeItems pushes a deletion to an already open subscription`() = runBlocking(Dispatchers.Default) {
+        val (itemsApi, householdId, id) = newHouseholdWithItem()
+        val latest = MutableStateFlow<List<ShoppingItem>>(emptyList())
+        val collector = launch { itemsApi.observeItems(householdId).collect { latest.value = it } }
+
+        try {
+            // The initial read arrives before the subscription is necessarily live, so keep making
+            // edits until one is pushed back -- otherwise a missed delete could just be a late join.
+            withTimeout(30_000) {
+                var quantity = 1
+                do {
+                    quantity++
+                    itemsApi.updateItem(id, "milk", "$quantity", MeasurementUnit.PCS, ShoppingCategory.GENERAL.name)
+                    val pushed = withTimeoutOrNull(1_000) {
+                        latest.first { items -> items.any { it.id == id && it.quantity == "$quantity" } }
+                    }
+                } while (pushed == null)
+            }
+
+            itemsApi.deleteItem(id)
+
+            val afterDelete = withTimeoutOrNull(10_000) { latest.first { items -> items.none { it.id == id } } }
+            assertNotNull("expected the deletion to be pushed to the open subscription", afterDelete)
+        } finally {
+            collector.cancelAndJoin()
+        }
     }
 
     @Test
