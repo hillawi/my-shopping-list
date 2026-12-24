@@ -7,7 +7,9 @@ import com.ahmedhillawi.myshoppinglist.data.JoinHouseholdResult
 import com.ahmedhillawi.myshoppinglist.domain.Household
 import com.ahmedhillawi.myshoppinglist.domain.HouseholdMember
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -59,6 +61,27 @@ class HouseholdViewModelTest {
         assertEquals(household, viewModel.household.value)
         assertEquals("owner", viewModel.myRole.value)
         assertEquals(USER_ID, viewModel.resolvedUserId.value)
+    }
+
+    @Test
+    fun `resolving again only shows loading when the household is not already known`() = runTest {
+        val household = Household(id = "household-1", name = "Home", inviteCode = "ABC123")
+        api.households[household.id!!] = household
+        api.membership = HouseholdMember(householdId = household.id, userId = USER_ID, role = "owner")
+        val loadingStates = mutableListOf<Boolean>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.isLoading.collect { loadingStates += it } }
+        viewModel.resolveHousehold(USER_ID)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        loadingStates.clear()
+        viewModel.resolveHousehold(USER_ID)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(emptyList<Boolean>(), loadingStates)
+
+        viewModel.resolveHousehold("user-2")
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf(true, false), loadingStates)
+        assertNull(viewModel.household.value)
     }
 
     @Test

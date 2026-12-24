@@ -11,16 +11,24 @@ import com.ahmedhillawi.myshoppinglist.domain.ShoppingItem
 import com.ahmedhillawi.myshoppinglist.supabase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.retry
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.util.Locale
+
+private const val LOAD_RETRY_DELAY_MS = 3000L
 
 // ViewModel is kept in memory by the Android OS until the screen is permanently closed.
 // `api` defaults to the real Supabase-backed implementation in production (so `by viewModels()`
@@ -33,6 +41,16 @@ class ShoppingListViewModel @JvmOverloads constructor(
     private val _allItems = MutableStateFlow<List<ShoppingItem>>(emptyList())
     private var householdId: String? = null
     private var itemsJob: Job? = null
+
+    // Who and which household `_allItems` belongs to, so a reload can keep showing the same
+    // items but never someone else's.
+    private var itemsUserId: String? = null
+    private var itemsHouseholdId: String? = null
+
+    // True until the list has arrived from the server, so the screen can tell "still loading"
+    // apart from "really empty".
+    private val _isLoading = MutableStateFlow(true)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
     // 1. Active Items (Grouped by Category, important items pinned to the top of each group --
     // sortedByDescending is stable, so ties (same isImportant value) keep their existing relative
@@ -60,29 +78,51 @@ class ShoppingListViewModel @JvmOverloads constructor(
             .sortedByDescending { it.archivedAt ?: "" }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Called once the caller's household is known (see MainActivity) — the list can't be
-    // observed before that, since every row is scoped to a household.
+    // Called whenever the list becomes visible (see MainActivity), once the caller's household is
+    // known — the list can't be observed before that, since every row is scoped to a household.
     fun start(householdId: String) {
         if (this.householdId == householdId) return
         this.householdId = householdId
         itemsJob?.cancel()
-        _allItems.value = emptyList()
+        if (itemsHouseholdId != householdId) _allItems.value = emptyList()
+        itemsHouseholdId = householdId
         observeItems(householdId)
     }
 
-    // Called when the authenticated user changes (sign-out, or a different account signing in on
-    // the same device — see MainActivity) so a stale subscription/state from the previous user's
-    // household doesn't linger or race with the next one.
-    fun reset() {
+    // Called when the list leaves the screen, including when the app goes to the background. The
+    // items are kept, so the next start() can show them while it fetches the list again. That
+    // fetch matters: Realtime reconnects by itself, but never delivers changes it missed.
+    fun stop() {
         itemsJob?.cancel()
         itemsJob = null
         householdId = null
+    }
+
+    // Called when a session becomes active (see MainActivity), so that a different account signing
+    // in on the same device never sees the previous user's items.
+    fun reset(userId: String?) {
+        if (userId != null && userId == itemsUserId) return
+        stop()
         _allItems.value = emptyList()
+        _isLoading.value = true
+        itemsUserId = userId
+        itemsHouseholdId = null
     }
 
     private fun observeItems(householdId: String) {
-        itemsJob = api.observeItems(householdId)
-            .onEach { _allItems.value = it }
+        _isLoading.value = true
+        // Wrapped in flow {} so that each retry opens a fresh subscription.
+        itemsJob = flow { emitAll(api.observeItems(householdId)) }
+            .retry { e ->
+                Log.w("ShoppingListViewModel", "Failed to load items, retrying", e)
+                _isLoading.value = true
+                delay(LOAD_RETRY_DELAY_MS)
+                true
+            }
+            .onEach {
+                _allItems.value = it
+                _isLoading.value = false
+            }
             .launchIn(viewModelScope)
     }
 

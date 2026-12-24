@@ -72,11 +72,13 @@ class HouseholdViewModel @JvmOverloads constructor(
     // Called from MainActivity whenever the authenticated user id changes (initial sign-in, or a
     // different account signing in after a sign-out on the same device) — the ViewModel survives
     // that transition (it's fetched via `by viewModels()`), so resolution must be re-triggered
-    // explicitly rather than relying on init {} running only once per ViewModel instance.
+    // explicitly rather than relying on init {} running only once per ViewModel instance. It also
+    // runs on every return from the background; for a user whose household is already known that
+    // refresh happens quietly, so the list stays on screen.
     fun resolveHousehold(userId: String) {
         currentUserId = userId
         viewModelScope.launch {
-            _isLoading.value = true
+            _isLoading.value = _resolvedUserId.value != userId || _household.value == null
             try {
                 val membership = api.getMembership(userId)
                 _household.value = membership?.let { api.getHousehold(it.householdId) }
