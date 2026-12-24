@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.ahmedhillawi.myshoppinglist.ui.HouseholdOnboardingScreen
 import com.ahmedhillawi.myshoppinglist.ui.LoginScreen
 import com.ahmedhillawi.myshoppinglist.ui.theme.MyShoppingListTheme
@@ -47,6 +49,12 @@ class MainActivity : ComponentActivity() {
             MyShoppingListTheme() {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     when {
+                        // Supabase goes back to Initializing whenever the app is in the
+                        // background, and reports RefreshFailure while it keeps retrying an
+                        // expired session without network. The user is still signed in in both
+                        // cases (a revoked session becomes NotAuthenticated), so don't show login.
+                        !recoveryInProgress && (sessionStatus is SessionStatus.Initializing ||
+                            sessionStatus is SessionStatus.RefreshFailure) -> LoadingScreen()
                         // Combined into one condition (rather than a separate recoveryInProgress
                         // branch above this one) deliberately: LoginScreen() must stay the exact
                         // same call site while `recoveryInProgress` flips from false to true mid
@@ -69,7 +77,7 @@ class MainActivity : ComponentActivity() {
                             // account's household and items.
                             val userId = (sessionStatus as SessionStatus.Authenticated).session.user?.id
                             LaunchedEffect(userId) {
-                                viewModel.reset()
+                                viewModel.reset(userId)
                                 userId?.let { householdViewModel.resolveHousehold(it) }
                             }
 
@@ -84,18 +92,19 @@ class MainActivity : ComponentActivity() {
                                 // it once, and its own idempotency guard then permanently ignores
                                 // the correct start() call once the new user legitimately joins
                                 // that same household later.
-                                isLoadingHousehold || resolvedUserId != userId -> {
-                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        CircularProgressIndicator()
-                                    }
-                                }
+                                isLoadingHousehold || resolvedUserId != userId -> LoadingScreen()
                                 household == null -> {
                                     HouseholdOnboardingScreen(householdViewModel)
                                 }
                                 else -> {
                                     val currentHousehold = household!!
-                                    LaunchedEffect(currentHousehold.id) {
+                                    // Reloads on every return from the background. Supabase's
+                                    // own session status can't be relied on for that: after a
+                                    // cold start it ignores the app lifecycle until the first
+                                    // token refresh.
+                                    LifecycleStartEffect(currentHousehold.id) {
                                         viewModel.start(currentHousehold.id!!)
+                                        onStopOrDispose { viewModel.stop() }
                                     }
                                     ShoppingListScreen(viewModel, currentHousehold, householdViewModel)
                                 }
@@ -126,5 +135,12 @@ class MainActivity : ComponentActivity() {
             onSessionSuccess = { Log.i("MainActivity", "Session established from auth deeplink") },
             onError = { e -> Log.w("MainActivity", "Failed to handle auth deeplink", e) }
         )
+    }
+}
+
+@Composable
+private fun LoadingScreen() {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator()
     }
 }

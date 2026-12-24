@@ -2,8 +2,11 @@ package com.ahmedhillawi.myshoppinglist.data
 
 import com.ahmedhillawi.myshoppinglist.domain.MeasurementUnit
 import com.ahmedhillawi.myshoppinglist.domain.ShoppingItem
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 
 // In-memory stand-in for SupabaseShoppingItemsApi. Mutation methods update the same backing
 // MutableStateFlow that observeItems() returns, simulating the realtime round-trip the real
@@ -13,6 +16,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class FakeShoppingItemsApi : ShoppingItemsApi {
     private val itemsByHousehold = mutableMapOf<String, MutableStateFlow<List<ShoppingItem>>>()
     private var nextId = 1L
+
+    // Simulate a slow or failing initial download of the list.
+    var loadDelayMs = 0L
+    var loadError: Throwable? = null
 
     var addOrUpdateItemError: Throwable? = null
     var updateItemError: Throwable? = null
@@ -35,7 +42,11 @@ class FakeShoppingItemsApi : ShoppingItemsApi {
         flowFor(householdId).value = items
     }
 
-    override fun observeItems(householdId: String): Flow<List<ShoppingItem>> = flowFor(householdId)
+    override fun observeItems(householdId: String): Flow<List<ShoppingItem>> = flow {
+        delay(loadDelayMs)
+        loadError?.let { throw it }
+        emitAll(flowFor(householdId))
+    }
 
     override suspend fun addOrUpdateItem(item: ShoppingItem) {
         addOrUpdateItemError?.let { throw it }
