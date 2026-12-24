@@ -9,10 +9,14 @@ import com.ahmedhillawi.myshoppinglist.data.SupabaseHouseholdApi
 import com.ahmedhillawi.myshoppinglist.domain.Household
 import com.ahmedhillawi.myshoppinglist.supabase
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+private const val RETRY_DELAY_MS = 3_000L
 
 enum class HouseholdError { INVALID_CODE, GENERIC, MEMBER_LIMIT_REACHED }
 
@@ -41,8 +45,8 @@ class HouseholdViewModel @JvmOverloads constructor(
     // The user id `household`/`myRole` above were actually resolved for. This ViewModel survives
     // a sign-out/sign-in within the same Activity (see resolveHousehold()'s doc comment), so
     // MainActivity's very first composition for a newly-signed-in user reads `household` before
-    // the LaunchedEffect that calls resolveHousehold() has had a chance to run and clear the
-    // *previous* user's household out — a LaunchedEffect is a post-composition side effect, so no
+    // the effect that calls resolveHousehold() has had a chance to run and clear the
+    // *previous* user's household out — it is a post-composition side effect, so no
     // amount of resetting inside it can affect that same frame's render decision. Comparing this
     // against the live session's user id (see MainActivity) forces the loading state instead of
     // briefly rendering the previous user's household under the new user's identity, which used
@@ -65,6 +69,8 @@ class HouseholdViewModel @JvmOverloads constructor(
     // it and passes it into resolveHousehold() once.
     private var currentUserId: String? = null
 
+    private var resolveJob: Job? = null
+
     fun clearError() {
         _error.value = null
     }
@@ -73,30 +79,41 @@ class HouseholdViewModel @JvmOverloads constructor(
     // different account signing in after a sign-out on the same device) — the ViewModel survives
     // that transition (it's fetched via `by viewModels()`), so resolution must be re-triggered
     // explicitly rather than relying on init {} running only once per ViewModel instance. It also
-    // runs on every return from the background; for a user whose household is already known that
-    // refresh happens quietly, so the list stays on screen.
+    // runs on every return from the background; for a user who was already resolved that refresh
+    // happens quietly, so the list (or a half-filled onboarding form) stays on screen.
+    // Failures are retried until stopResolving(), so starting without network recovers by itself.
     fun resolveHousehold(userId: String) {
         currentUserId = userId
-        viewModelScope.launch {
-            _isLoading.value = _resolvedUserId.value != userId || _household.value == null
-            try {
-                val membership = api.getMembership(userId)
-                _household.value = membership?.let { api.getHousehold(it.householdId) }
-                _myRole.value = membership?.role
-                _resolvedUserId.value = userId
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w("HouseholdViewModel", "Failed to resolve household", e)
-            } finally {
-                _isLoading.value = false
+        resolveJob?.cancel()
+        _isLoading.value = _resolvedUserId.value != userId
+        resolveJob = viewModelScope.launch {
+            while (true) {
+                try {
+                    val membership = api.getMembership(userId)
+                    _household.value = membership?.let { api.getHousehold(it.householdId) }
+                    _myRole.value = membership?.role
+                    _resolvedUserId.value = userId
+                    _isLoading.value = false
+                    return@launch
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("HouseholdViewModel", "Failed to resolve household, retrying", e)
+                    delay(RETRY_DELAY_MS)
+                }
             }
         }
+    }
+
+    fun stopResolving() {
+        resolveJob?.cancel()
     }
 
     fun createHousehold(name: String) {
         if (_isSubmitting.value) return
         val userId = currentUserId ?: return
+        // A refresh still in flight would overwrite the new household with its older answer.
+        stopResolving()
         viewModelScope.launch {
             _error.value = null
             _isSubmitting.value = true
@@ -118,6 +135,7 @@ class HouseholdViewModel @JvmOverloads constructor(
     fun joinHousehold(code: String) {
         if (_isSubmitting.value) return
         val userId = currentUserId ?: return
+        stopResolving()
         viewModelScope.launch {
             _error.value = null
             _isSubmitting.value = true
