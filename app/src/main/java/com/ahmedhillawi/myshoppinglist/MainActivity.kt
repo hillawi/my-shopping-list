@@ -13,7 +13,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -74,17 +73,20 @@ class MainActivity : ComponentActivity() {
                             // sign-out/sign-in within the same Activity, so re-resolve/reset their
                             // state whenever the authenticated user changes — otherwise a second
                             // account signing in on the same device would see the previous
-                            // account's household and items.
+                            // account's household and items. Tied to visibility so that a
+                            // household lookup failing without network is retried only while
+                            // the app is on screen and the user is signed in.
                             val userId = (sessionStatus as SessionStatus.Authenticated).session.user?.id
-                            LaunchedEffect(userId) {
+                            LifecycleStartEffect(userId) {
                                 viewModel.reset(userId)
                                 userId?.let { householdViewModel.resolveHousehold(it) }
+                                onStopOrDispose { householdViewModel.stopResolving() }
                             }
 
                             when {
                                 // resolvedUserId != userId (not just isLoadingHousehold) catches
                                 // the frame where a new user just signed in but resolveHousehold()
-                                // hasn't run yet: LaunchedEffect(userId) above is a post-composition
+                                // hasn't run yet: LifecycleStartEffect(userId) above is a post-composition
                                 // side effect, so this very composition still sees `household` and
                                 // `isLoadingHousehold` exactly as the previous user left them.
                                 // Without this check that stale household briefly renders under

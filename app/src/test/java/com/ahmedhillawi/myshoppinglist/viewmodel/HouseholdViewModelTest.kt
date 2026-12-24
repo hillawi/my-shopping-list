@@ -85,6 +85,65 @@ class HouseholdViewModelTest {
     }
 
     @Test
+    fun `resolveHousehold keeps loading and retries until the lookup succeeds`() = runTest {
+        val household = Household(id = "household-1", name = "Home", inviteCode = "ABC123")
+        api.households[household.id!!] = household
+        api.membership = HouseholdMember(householdId = household.id, userId = USER_ID, role = "owner")
+        api.membershipError = RuntimeException("no network")
+
+        viewModel.resolveHousehold(USER_ID)
+        dispatcher.scheduler.advanceTimeBy(10_000)
+        assertEquals(true, viewModel.isLoading.value)
+        assertNull(viewModel.resolvedUserId.value)
+
+        api.membershipError = null
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(household, viewModel.household.value)
+        assertEquals(USER_ID, viewModel.resolvedUserId.value)
+        assertEquals(false, viewModel.isLoading.value)
+    }
+
+    @Test
+    fun `stopResolving ends the retries`() = runTest {
+        api.membershipError = RuntimeException("no network")
+        viewModel.resolveHousehold(USER_ID)
+        dispatcher.scheduler.advanceTimeBy(1_000)
+
+        viewModel.stopResolving()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(1, api.membershipCalls)
+    }
+
+    @Test
+    fun `resolving another user drops the lookup still running for the previous one`() = runTest {
+        api.membershipError = RuntimeException("no network")
+        viewModel.resolveHousehold(USER_ID)
+        dispatcher.scheduler.advanceTimeBy(1_000)
+
+        api.membershipError = null
+        viewModel.resolveHousehold("user-2")
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("user-2", viewModel.resolvedUserId.value)
+        assertEquals(2, api.membershipCalls)
+    }
+
+    @Test
+    fun `a slow refresh does not overwrite a household created meanwhile`() = runTest {
+        viewModel.resolveHousehold(USER_ID)
+        dispatcher.scheduler.advanceUntilIdle()
+        api.membershipDelayMs = 5_000
+        viewModel.resolveHousehold(USER_ID)
+        dispatcher.scheduler.advanceTimeBy(1_000)
+
+        viewModel.createHousehold("My Home")
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("My Home", viewModel.household.value?.name)
+    }
+
+    @Test
     fun `createHousehold sets the caller as owner`() = runTest {
         viewModel.resolveHousehold(USER_ID)
         dispatcher.scheduler.advanceUntilIdle()
