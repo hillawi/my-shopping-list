@@ -2,6 +2,7 @@ package com.ahmedhillawi.myshoppinglist.data
 
 import com.ahmedhillawi.myshoppinglist.domain.Household
 import com.ahmedhillawi.myshoppinglist.domain.HouseholdMember
+import kotlinx.coroutines.delay
 
 // In-memory stand-in for SupabaseHouseholdApi. joinHousehold's result is configured directly via
 // `joinResult` rather than reimplementing invite-code matching/RLS -- HouseholdViewModel only
@@ -13,11 +14,19 @@ class FakeHouseholdApi : HouseholdApi {
     val households = mutableMapOf<String, Household>()
     var joinResult: JoinHouseholdResult = JoinHouseholdResult.Error
     var createHouseholdError: Throwable? = null
+    var membershipError: Throwable? = null
+    var membershipDelayMs = 0L
+    var membershipCalls = 0
 
     private var nextHouseholdId = 1
 
-    override suspend fun getMembership(userId: String): HouseholdMember? =
-        membership?.takeIf { it.userId == userId }
+    override suspend fun getMembership(userId: String): HouseholdMember? {
+        membershipCalls++
+        val result = membership?.takeIf { it.userId == userId }
+        delay(membershipDelayMs)
+        membershipError?.let { throw it }
+        return result
+    }
 
     override suspend fun getHousehold(id: String): Household? = households[id]
 

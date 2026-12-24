@@ -328,7 +328,7 @@ class ShoppingListViewModelTest {
 
         // Switch households while the delete is still in flight.
         viewModel.removeItem(viewModel.activeItems.value.values.flatten().single())
-        viewModel.reset()
+        viewModel.reset("user-2")
         viewModel.start("household-2")
         dispatcher.scheduler.advanceUntilIdle()
 
@@ -448,7 +448,7 @@ class ShoppingListViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
         assertFalse(viewModel.activeItems.value.isEmpty())
 
-        viewModel.reset()
+        viewModel.reset("user-2")
         dispatcher.scheduler.advanceUntilIdle()
         assertTrue(viewModel.activeItems.value.isEmpty())
 
@@ -456,5 +456,90 @@ class ShoppingListViewModelTest {
         api.seed("household-2", listOf(item(id = 2, name = "bread").copy(householdId = "household-2")))
         dispatcher.scheduler.advanceUntilIdle()
         assertEquals(listOf("bread"), viewModel.activeItems.value.values.flatten().map { it.name })
+    }
+
+    // Mirrors MainActivity opening the list, both the first time and on return from background.
+    private fun openList(userId: String = "user-1", householdId: String = HOUSEHOLD_ID) {
+        viewModel.stop()
+        viewModel.reset(userId)
+        viewModel.start(householdId)
+    }
+
+    private fun shownNames() = viewModel.activeItems.value.values.flatten().map { it.name }
+
+    @Test
+    fun `isLoading stays true until the first list arrives, even an empty one`() = runTest {
+        warmUp()
+        api.loadDelayMs = 5000
+        openList()
+        dispatcher.scheduler.advanceTimeBy(4000)
+        assertTrue(viewModel.isLoading.value)
+
+        dispatcher.scheduler.advanceUntilIdle()
+        assertFalse(viewModel.isLoading.value)
+        assertTrue(shownNames().isEmpty())
+    }
+
+    @Test
+    fun `coming back as the same user keeps items visible while they reload`() = runTest {
+        warmUp()
+        api.seed(HOUSEHOLD_ID, listOf(item(id = 1, name = "eggs")))
+        openList()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        api.loadDelayMs = 5000
+        openList()
+        api.seed(HOUSEHOLD_ID, listOf(item(id = 2, name = "bread")))
+        dispatcher.scheduler.advanceTimeBy(4000)
+        assertEquals(listOf("eggs"), shownNames())
+        assertTrue(viewModel.isLoading.value)
+
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf("bread"), shownNames())
+        assertFalse(viewModel.isLoading.value)
+    }
+
+    @Test
+    fun `items are not kept for a different household`() = runTest {
+        warmUp()
+        api.seed(HOUSEHOLD_ID, listOf(item(id = 1, name = "eggs")))
+        openList()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        api.loadDelayMs = 5000
+        openList(householdId = "household-2")
+        dispatcher.scheduler.advanceTimeBy(1000)
+        assertTrue(shownNames().isEmpty())
+        assertTrue(viewModel.isLoading.value)
+    }
+
+    @Test
+    fun `reset for the same user does not interrupt a list that is already showing`() = runTest {
+        warmUp()
+        openList()
+        viewModel.reset("user-1")
+        api.seed(HOUSEHOLD_ID, listOf(item(id = 1, name = "eggs")))
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf("eggs"), shownNames())
+    }
+
+    @Test
+    fun `a failed reload keeps the items and retries until it works`() = runTest {
+        warmUp()
+        api.seed(HOUSEHOLD_ID, listOf(item(id = 1, name = "eggs")))
+        openList()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        api.loadError = RuntimeException("offline")
+        openList()
+        dispatcher.scheduler.advanceTimeBy(10_000)
+        assertEquals(listOf("eggs"), shownNames())
+        assertTrue(viewModel.isLoading.value)
+
+        api.loadError = null
+        api.seed(HOUSEHOLD_ID, listOf(item(id = 1, name = "eggs"), item(id = 2, name = "bread")))
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(listOf("eggs", "bread"), shownNames())
+        assertFalse(viewModel.isLoading.value)
     }
 }

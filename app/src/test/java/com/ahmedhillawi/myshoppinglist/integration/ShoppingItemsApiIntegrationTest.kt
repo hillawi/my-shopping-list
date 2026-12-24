@@ -6,11 +6,16 @@ import com.ahmedhillawi.myshoppinglist.domain.MeasurementUnit
 import com.ahmedhillawi.myshoppinglist.domain.ShoppingCategory
 import com.ahmedhillawi.myshoppinglist.domain.ShoppingItem
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.realtime.RealtimeChannel
+import io.github.jan.supabase.realtime.realtime
+import java.io.IOException
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -159,6 +164,30 @@ class ShoppingItemsApiIntegrationTest {
         } finally {
             collector.cancelAndJoin()
         }
+    }
+
+    // The ViewModel relies on this failure to load the list again: a dropped channel would otherwise
+    // go unnoticed, leaving a list that looks fine but never updates.
+    @Test
+    fun `observeItems fails when its live channel is closed`() = runBlocking(Dispatchers.Default) {
+        val client = newTestClient()
+        val userId = client.signUpRandomUser()
+        val household = SupabaseHouseholdApi(client).createHousehold("Lost Channel Test Household", userId)
+        val result = async {
+            runCatching { SupabaseShoppingItemsApi(client).observeItems(requireNotNull(household.id)).collect {} }
+        }
+        val channel = withTimeout(10_000) {
+            while (client.realtime.subscriptions.isEmpty()) delay(50)
+            client.realtime.subscriptions.values.single().also { channel ->
+                channel.status.first { it == RealtimeChannel.Status.SUBSCRIBED }
+            }
+        }
+
+        channel.unsubscribe()
+
+        val error = withTimeout(10_000) { result.await() }.exceptionOrNull()
+        assertTrue("expected an IOException but got $error", error is IOException)
+        assertTrue(client.realtime.subscriptions.isEmpty())
     }
 
     @Test

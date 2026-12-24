@@ -3,12 +3,23 @@ package com.ahmedhillawi.myshoppinglist.data
 import com.ahmedhillawi.myshoppinglist.domain.MeasurementUnit
 import com.ahmedhillawi.myshoppinglist.domain.ShoppingItem
 import io.github.jan.supabase.SupabaseClient
-import io.github.jan.supabase.annotations.SupabaseExperimental
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.filter.FilterOperation
 import io.github.jan.supabase.postgrest.query.filter.FilterOperator
-import io.github.jan.supabase.realtime.selectAsFlow
+import io.github.jan.supabase.realtime.RealtimeChannel
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.postgresListDataFlow
+import io.github.jan.supabase.realtime.realtime
+import java.io.IOException
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // Everything ShoppingListViewModel needs from the backend, as a seam: the real implementation
 // below wraps the actual Supabase calls, and tests use a hand-written in-memory fake instead of a
@@ -26,12 +37,30 @@ interface ShoppingItemsApi {
 
 class SupabaseShoppingItemsApi(private val supabase: SupabaseClient) : ShoppingItemsApi {
 
-    @OptIn(SupabaseExperimental::class)
-    override fun observeItems(householdId: String): Flow<List<ShoppingItem>> =
-        supabase.from("shopping_items").selectAsFlow(
-            ShoppingItem::id,
-            filter = FilterOperation("household_id", FilterOperator.EQ, householdId)
-        )
+    // Fails with an IOException when the live connection is lost or rejoined, and the ViewModel then
+    // collects again. Supabase's selectAsFlow() would carry on instead, but it never fetches changes
+    // missed while disconnected, and can go silent for good if its reconnect overlaps a new
+    // subscription (the server then closes the channel).
+    override fun observeItems(householdId: String): Flow<List<ShoppingItem>> = channelFlow {
+        val channel = supabase.channel("shopping_items:${UUID.randomUUID()}")
+        try {
+            val items = channel.postgresListDataFlow(
+                table = "shopping_items",
+                filter = FilterOperation("household_id", FilterOperator.EQ, householdId),
+                primaryKey = ShoppingItem::id
+            )
+            channel.subscribe()
+            launch(Dispatchers.Default) {
+                channel.status
+                    .dropWhile { it == RealtimeChannel.Status.SUBSCRIBING }
+                    .first { it != RealtimeChannel.Status.SUBSCRIBED }
+                throw IOException("Lost the live connection to shopping_items")
+            }
+            items.collect { send(it) }
+        } finally {
+            withContext(NonCancellable) { supabase.realtime.removeChannel(channel) }
+        }
+    }
 
     override suspend fun addOrUpdateItem(item: ShoppingItem) {
         // Checks for a household_id+name conflict. If found, updates instead (e.g. setting
