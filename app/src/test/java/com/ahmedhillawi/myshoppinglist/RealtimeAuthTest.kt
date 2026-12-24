@@ -9,9 +9,11 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 // Guards the pairing of the Ktor and Supabase versions in libs.versions.toml. Realtime decodes the
-// login token with a Ktor helper every time the session changes. JWTs are never base64-padded, but
-// Ktor 3.4.0 made that helper reject unpadded input, which crashed the app on reopening it for
-// anyone whose token length wasn't a multiple of 4. Needs no network or Supabase stack.
+// login token every time the session changes, and a failure there crashes the app. JWTs are never
+// base64-padded, but Ktor 3.4.0 made the helper that Supabase 3.3.0 used reject unpadded input, which
+// crashed the app on reopening it for anyone whose token length wasn't a multiple of 4. Since 3.8.0
+// the header and signature are decoded too, so the tokens here have to be well-formed. Needs no
+// network or Supabase stack.
 class RealtimeAuthTest {
 
     @Test
@@ -21,11 +23,17 @@ class RealtimeAuthTest {
             install(Realtime)
         }
         try {
-            // Growing the payload one byte at a time covers every possible padding remainder.
-            for (length in 0..2) {
-                val payload = """{"exp":4102444800,"sub":"${"x".repeat(length)}"}"""
-                val encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(payload.toByteArray())
-                client.realtime.setAuth("header.$encoded.signature")
+            for (algorithm in listOf("HS256", "ES256", "RS256")) {
+                // Growing each part one byte at a time covers every possible padding remainder.
+                for (length in 0..2) {
+                    val header = """{"alg":"$algorithm","kid":"${"k".repeat(length)}","typ":"JWT"}"""
+                    val payload = """{"exp":4102444800,"sub":"${"x".repeat(length)}"}"""
+                    val signature = ByteArray(32 + length) { it.toByte() }
+                    client.realtime.setAuth(
+                        listOf(header.toByteArray(), payload.toByteArray(), signature)
+                            .joinToString(".") { Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
+                    )
+                }
             }
         } finally {
             client.close()
