@@ -4,8 +4,6 @@ import com.ahmedhillawi.myshoppinglist.domain.MeasurementUnit
 import com.ahmedhillawi.myshoppinglist.domain.ShoppingItem
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
-import io.github.jan.supabase.postgrest.query.filter.FilterOperation
-import io.github.jan.supabase.postgrest.query.filter.FilterOperator
 import io.github.jan.supabase.realtime.RealtimeChannel
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresListDataFlow
@@ -46,8 +44,8 @@ class SupabaseShoppingItemsApi(private val supabase: SupabaseClient) : ShoppingI
         try {
             val items = channel.postgresListDataFlow(
                 table = "shopping_items",
-                filter = FilterOperation("household_id", FilterOperator.EQ, householdId),
-                primaryKey = ShoppingItem::id
+                primaryKey = ShoppingItem::id,
+                filter = { eq("household_id", householdId) }
             )
             channel.subscribe()
             launch(Dispatchers.Default) {
