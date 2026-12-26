@@ -43,16 +43,18 @@ class SignUpOtpIntegrationTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+        deleteTestUsers()
     }
 
     @Test
     fun `verifyEmailOtp with the real emailed code authenticates the new user`() = runTest {
         val client = newTestClient()
         val email = "test-otp-${System.nanoTime()}@example.com"
-        client.auth.signUpWith(Email) {
+        val user = client.auth.signUpWith(Email) {
             this.email = email
             this.password = "password123"
-        }
+        } ?: error("Sign-up did not return a user")
+        trackTestUser(user.id)
 
         val code = fetchOtpCodeFromMailpit(email)
 
@@ -65,10 +67,11 @@ class SignUpOtpIntegrationTest {
     fun `verifyEmailOtp with a wrong code is rejected as OtpExpired`() = runTest {
         val client = newTestClient()
         val email = "test-otp-${System.nanoTime()}@example.com"
-        client.auth.signUpWith(Email) {
+        val user = client.auth.signUpWith(Email) {
             this.email = email
             this.password = "password123"
-        }
+        } ?: error("Sign-up did not return a user")
+        trackTestUser(user.id)
         // Make sure the real email actually arrived (and thus a signup truly happened) before
         // asserting the wrong code is rejected -- otherwise this could pass for the wrong reason
         // (e.g. a broken signup that never even reaches GoTrue's OTP check).

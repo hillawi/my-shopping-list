@@ -31,6 +31,7 @@ class ItemCapIntegrationTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+        deleteTestUsers()
     }
 
     @Test

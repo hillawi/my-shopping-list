@@ -74,6 +74,7 @@
     <string name="sign_in">Sign In</string>
     <string name="continue_with_google">Continue with Google</string>
     <string name="auth_google_sign_in_cancelled_error">Google sign-in was cancelled.</string>
+    <string name="auth_google_no_account_error">No Google account available. Add one in your phone\'s settings, or sign in with your email.</string>
     <string name="auth_google_sign_in_error">Google sign-in failed. Please try again.</string>
     <string name="lang_button_label">English</string>
     <!-- Household onboarding -->

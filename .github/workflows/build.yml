@@ -37,3 +37,8 @@ jobs:
 
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace
+
+      - name: Build release APK
+        # Release builds are shrunk by R8 and debug builds aren't, so a dependency update can break
+        # only this one. The APK is unsigned; signing happens locally at release time.
+        run: ./gradlew assembleRelease --stacktrace
