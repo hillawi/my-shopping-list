@@ -4,9 +4,8 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
-    id("org.jetbrains.kotlin.plugin.serialization")
+    alias(libs.plugins.kotlin.serialization)
     jacoco
 }
 
@@ -24,15 +23,15 @@ val buildTimestamp: String = OffsetDateTime.now()
 android {
     namespace = "com.ahmedhillawi.myshoppinglist"
     compileSdk {
-        version = release(36)
+        version = release(37)
     }
 
     defaultConfig {
         applicationId = "com.ahmedhillawi.myshoppinglist"
         minSdk = 33
         targetSdk = 36
-        versionCode = 11
-        versionName = "2.1.3"
+        versionCode = 12
+        versionName = "2.1.4"
 
         buildConfigField("String", "BUILD_TIMESTAMP", "\"$buildTimestamp\"")
         buildConfigField("String", "SUPABASE_URL", "\"https://comxreruiurkxjawwkie.supabase.co\"")
@@ -144,7 +143,7 @@ tasks.register<JacocoReport>("jacocoTestReport") {
         "**/R.class", "**/R\$*.class", "**/BuildConfig.*", "**/Manifest*.*",
         "**/*_Factory.*", "**/*Test*.*", "android/**/*.*"
     )
-    val kotlinClasses = fileTree("${layout.buildDirectory.get()}/tmp/kotlin-classes/debug") { exclude(fileFilter) }
+    val kotlinClasses = fileTree("${layout.buildDirectory.get()}/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes") { exclude(fileFilter) }
     val javaClasses = fileTree("${layout.buildDirectory.get()}/intermediates/javac/debug/classes") { exclude(fileFilter) }
     classDirectories.setFrom(files(kotlinClasses, javaClasses))
     sourceDirectories.setFrom(files("$projectDir/src/main/java"))
