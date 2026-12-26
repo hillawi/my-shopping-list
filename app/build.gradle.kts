@@ -30,8 +30,8 @@ android {
         applicationId = "com.ahmedhillawi.myshoppinglist"
         minSdk = 33
         targetSdk = 36
-        versionCode = 13
-        versionName = "2.1.5"
+        versionCode = 14
+        versionName = "2.1.6"
 
         buildConfigField("String", "BUILD_TIMESTAMP", "\"$buildTimestamp\"")
         buildConfigField("String", "SUPABASE_URL", "\"https://comxreruiurkxjawwkie.supabase.co\"")

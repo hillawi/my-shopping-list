@@ -75,7 +75,7 @@ ever changes: the manifest's intent-filter, this Auth config, and Supabase's Sit
 
 ## Status
 
-Version 2.1.5 — running in production.
+Version 2.1.6 — running in production.
 
 ## Contributing
 
