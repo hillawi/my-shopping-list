@@ -74,6 +74,7 @@
     <string name="sign_in">تسجيل دخول</string>
     <string name="continue_with_google">المتابعة باستخدام جوجل</string>
     <string name="auth_google_sign_in_cancelled_error">تم إلغاء تسجيل الدخول عبر جوجل.</string>
+    <string name="auth_google_no_account_error">لا يوجد حساب جوجل متاح. أضف حسابًا من إعدادات الهاتف، أو سجّل الدخول ببريدك الإلكتروني.</string>
     <string name="auth_google_sign_in_error">فشل تسجيل الدخول عبر جوجل. حاول مرة أخرى.</string>
     <string name="lang_button_label">العربية</string>
     <!-- Household onboarding -->
