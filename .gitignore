@@ -11,7 +11,7 @@ local.properties
 
 .agents
 .claude
-.github
+.github/agents
 .opencode
 CLAUDE.md
 _bmad
