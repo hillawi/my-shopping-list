@@ -1,0 +1,30 @@
+name: Dependency submission
+
+# GitHub can't read Gradle dependencies by itself, so Dependabot alerts need this list of the
+# libraries in the released app. Only main matters: alerts cover the default branch only.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write # needed to submit the list
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Submit dependencies
+        uses: gradle/actions/dependency-submission@v4
+        with:
+          dependency-graph: generate-and-submit
+          # Leaves out build tools and test libraries, which aren't shipped in the app.
+          dependency-graph-include-configurations: releaseRuntimeClasspath
