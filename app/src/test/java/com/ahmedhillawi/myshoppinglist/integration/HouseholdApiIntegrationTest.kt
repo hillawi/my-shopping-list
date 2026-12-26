@@ -30,6 +30,7 @@ class HouseholdApiIntegrationTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+        deleteTestUsers()
     }
 
     @Test

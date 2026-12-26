@@ -44,6 +44,7 @@ class ShoppingItemsArchiveIntegrationTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+        deleteTestUsers()
     }
 
     // No client-facing way to change a household's plan (that's a billing/admin concern, not
