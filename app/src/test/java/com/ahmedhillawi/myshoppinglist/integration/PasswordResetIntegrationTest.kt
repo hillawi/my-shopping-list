@@ -37,6 +37,7 @@ class PasswordResetIntegrationTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+        deleteTestUsers()
     }
 
     @Test

@@ -29,6 +29,7 @@ class HouseholdMemberCapIntegrationTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+        deleteTestUsers()
     }
 
     @Test

@@ -50,6 +50,7 @@ class ShoppingItemsApiIntegrationTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+        deleteTestUsers()
     }
 
     // Signs up a fresh member, creates a household for them, and seeds one item -- returning the

@@ -11,9 +11,11 @@ import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.realtime.Realtime
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.HttpResponse
+import io.ktor.http.isSuccess
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assume.assumeTrue
@@ -33,8 +35,8 @@ private const val LOCAL_ANON_KEY =
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0"
 
 // Same story as LOCAL_ANON_KEY -- Supabase's fixed local-dev demo service-role key, not a secret.
-// Used only to bypass email confirmation for test users (see signUpRandomUser below); never used
-// for anything that should be RLS-scoped.
+// Used only to bypass email confirmation for test users (see signUpRandomUser below) and to delete
+// them afterward; never used for anything that should be RLS-scoped.
 private const val LOCAL_SERVICE_ROLE_KEY =
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU"
 
@@ -93,6 +95,7 @@ suspend fun SupabaseClient.signUpConfirmedUser(email: String, password: String):
         this.email = email
         this.password = password
     } ?: error("Sign-up did not return a user")
+    trackTestUser(userInfo.id)
     confirmEmailForTest(userInfo.id)
     auth.signInWith(Email) {
         this.email = email
@@ -114,4 +117,34 @@ private suspend fun confirmEmailForTest(userId: String) {
         }
     }
     adminClient.auth.admin.updateUserById(userId) { emailConfirm = true }
+}
+
+private val testUserIds = mutableSetOf<String>()
+
+// signUpRandomUser()/signUpConfirmedUser() already call this; only tests that sign up directly
+// need to.
+fun trackTestUser(userId: String) {
+    testUserIds += userId
+}
+
+// Call from @After: deletes the users the test created, and only those, so repeated runs don't fill
+// up the local database. Households go first because households.created_by has no ON DELETE CASCADE;
+// their members and items cascade. Does nothing when the test was skipped.
+fun deleteTestUsers() {
+    if (testUserIds.isEmpty()) return
+    val userIds = testUserIds.toList()
+    testUserIds.clear()
+    runBlocking {
+        HttpClient(OkHttp).use { client ->
+            suspend fun deleteAsAdmin(path: String) {
+                val response = client.delete("$LOCAL_API_URL$path") {
+                    header("apikey", LOCAL_SERVICE_ROLE_KEY)
+                    header("Authorization", "Bearer $LOCAL_SERVICE_ROLE_KEY")
+                }
+                check(response.status.isSuccess()) { "Cleaning up $path failed: ${response.status}" }
+            }
+            deleteAsAdmin("/rest/v1/households?created_by=in.(${userIds.joinToString(",")})")
+            userIds.forEach { deleteAsAdmin("/auth/v1/admin/users/$it") }
+        }
+    }
 }
