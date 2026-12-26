@@ -11,7 +11,9 @@ import androidx.compose.ui.res.colorResource
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import androidx.compose.foundation.border
@@ -219,11 +221,17 @@ private fun handleGoogleSignInClick(
             } else {
                 message.value = AuthMessage(context.getString(R.string.auth_google_sign_in_error))
             }
-        } catch (e: GetCredentialException) {
-            // By far the most common case here is the user backing out of the account picker --
-            // also covers no Google account on the device / Play Services unavailable, none of
-            // which are AuthRestExceptions resolveAuthErrorMessage knows how to classify.
+        } catch (_: GetCredentialCancellationException) {
+            // The user backed out of the account picker.
             message.value = AuthMessage(context.getString(R.string.auth_google_sign_in_cancelled_error))
+        } catch (_: NoCredentialException) {
+            // Usually means there is no Google account on the device.
+            message.value = AuthMessage(context.getString(R.string.auth_google_no_account_error))
+        } catch (e: GetCredentialException) {
+            // E.g. Play Services unavailable. Not an AuthRestException, so
+            // resolveAuthErrorMessage doesn't know how to classify it.
+            Log.w("LoginScreen", "Google sign-in failed", e)
+            message.value = AuthMessage(context.getString(R.string.auth_google_sign_in_error))
         } catch (e: Exception) {
             message.value = AuthMessage(resolveAuthErrorMessage(context, e))
         } finally {
