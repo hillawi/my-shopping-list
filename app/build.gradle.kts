@@ -30,8 +30,8 @@ android {
         applicationId = "com.ahmedhillawi.myshoppinglist"
         minSdk = 33
         targetSdk = 36
-        versionCode = 12
-        versionName = "2.1.4"
+        versionCode = 13
+        versionName = "2.1.5"
 
         buildConfigField("String", "BUILD_TIMESTAMP", "\"$buildTimestamp\"")
         buildConfigField("String", "SUPABASE_URL", "\"https://comxreruiurkxjawwkie.supabase.co\"")
@@ -48,7 +48,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
